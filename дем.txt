@@ -1,0 +1,1037 @@
+Вот полный набор файлов для **минимального магазина WPF** (демо-экзамен). Просто создай новый проект **WPF Application (.NET 6)** с именем `DemoStore`, скопируй эти файлы в соответствующие папки и замени содержимое.
+
+## 1. Скрипт базы данных (SQL)
+Выполни этот скрипт в SQL Server Management Studio – он создаст БД `DemoStoreDB` и заполнит тестовыми данными.
+
+```sql
+CREATE DATABASE DemoStoreDB;
+GO
+USE DemoStoreDB;
+GO
+
+CREATE TABLE Roles (
+    IdRole INT IDENTITY PRIMARY KEY,
+    Name NVARCHAR(50) NOT NULL
+);
+
+CREATE TABLE Users (
+    IdUser INT IDENTITY PRIMARY KEY,
+    Login NVARCHAR(50) NOT NULL UNIQUE,
+    Password NVARCHAR(50) NOT NULL,
+    FName NVARCHAR(50) NOT NULL,
+    LName NVARCHAR(50) NOT NULL,
+    PhoneNumber NVARCHAR(20),
+    Email NVARCHAR(100),
+    IdRole INT NOT NULL DEFAULT 2,
+    IsBlocked BIT NOT NULL DEFAULT 0,
+    FOREIGN KEY (IdRole) REFERENCES Roles(IdRole)
+);
+
+CREATE TABLE Categories (
+    IdCategory INT IDENTITY PRIMARY KEY,
+    Name NVARCHAR(100) NOT NULL
+);
+
+CREATE TABLE Products (
+    IdProduct INT IDENTITY PRIMARY KEY,
+    Name NVARCHAR(200) NOT NULL,
+    Description NVARCHAR(MAX),
+    Price DECIMAL(18,2) NOT NULL,
+    StockQuantity DECIMAL(18,2) NOT NULL DEFAULT 0,
+    Unit NVARCHAR(20) NOT NULL DEFAULT 'шт.',
+    IdCategory INT NOT NULL,
+    FOREIGN KEY (IdCategory) REFERENCES Categories(IdCategory)
+);
+
+CREATE TABLE OrderStatuses (
+    IdOrderStatus INT IDENTITY PRIMARY KEY,
+    Name NVARCHAR(50) NOT NULL
+);
+
+CREATE TABLE Orders (
+    IdOrder INT IDENTITY PRIMARY KEY,
+    OrderDate DATETIME2 NOT NULL DEFAULT GETDATE(),
+    IdClient INT NOT NULL,
+    IdOrderStatus INT NOT NULL DEFAULT 1,
+    TotalAmount DECIMAL(18,2) NOT NULL,
+    DeliveryAddress NVARCHAR(500),
+    Comment NVARCHAR(500),
+    FOREIGN KEY (IdClient) REFERENCES Users(IdUser),
+    FOREIGN KEY (IdOrderStatus) REFERENCES OrderStatuses(IdOrderStatus)
+);
+
+CREATE TABLE OrderItems (
+    IdOrderItem INT IDENTITY PRIMARY KEY,
+    IdOrder INT NOT NULL,
+    IdProduct INT NOT NULL,
+    Quantity DECIMAL(18,2) NOT NULL,
+    Price DECIMAL(18,2) NOT NULL,
+    FOREIGN KEY (IdOrder) REFERENCES Orders(IdOrder),
+    FOREIGN KEY (IdProduct) REFERENCES Products(IdProduct)
+);
+GO
+
+INSERT INTO Roles (Name) VALUES ('Администратор'), ('Клиент');
+INSERT INTO OrderStatuses (Name) VALUES ('Новый'), ('В обработке'), ('Выполнен'), ('Отменён');
+INSERT INTO Categories (Name) VALUES ('Электроника'), ('Одежда'), ('Продукты');
+INSERT INTO Products (Name, Description, Price, StockQuantity, Unit, IdCategory) VALUES
+('Смартфон X', 'Современный смартфон с большим экраном', 29999.00, 15, 'шт.', 1),
+('Ноутбук Pro', 'Мощный ноутбук для работы и игр', 59999.00, 8, 'шт.', 1),
+('Футболка', 'Хлопковая футболка с принтом', 1499.00, 50, 'шт.', 2),
+('Джинсы', 'Классические синие джинсы', 3999.00, 30, 'шт.', 2),
+('Шоколад', 'Молочный шоколад, 100г', 99.00, 200, 'шт.', 3),
+('Вода минеральная', '1.5 л, негазированная', 45.00, 500, 'шт.', 3);
+
+INSERT INTO Users (Login, Password, FName, LName, PhoneNumber, Email, IdRole) VALUES
+('admin', '123456', 'Админ', 'Админов', '+70000000001', 'admin@demo.com', 1),
+('client', '123456', 'Иван', 'Петров', '+70000000002', 'client@demo.com', 2);
+```
+
+## 2. Установка NuGet пакетов
+В проекте WPF установи через NuGet Package Manager:
+- `Microsoft.EntityFrameworkCore.SqlServer`
+- `Microsoft.EntityFrameworkCore.Tools`
+- `Microsoft.EntityFrameworkCore.Design`
+
+## 3. Структура папок и файлов
+В проекте создай папки: `Models`, `Data`, `Helpers`, `Views`.
+
+## 4. Файлы кода (полностью заменяют содержимое)
+
+### Models/Role.cs
+```csharp
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+
+namespace DemoStore.Models
+{
+    public class Role
+    {
+        [Key]
+        public int IdRole { get; set; }
+        public string Name { get; set; }
+        public ICollection<User> Users { get; set; }
+    }
+}
+```
+
+### Models/User.cs
+```csharp
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace DemoStore.Models
+{
+    public class User
+    {
+        [Key]
+        public int IdUser { get; set; }
+        public string Login { get; set; }
+        public string Password { get; set; }
+        public string FName { get; set; }
+        public string LName { get; set; }
+        public string PhoneNumber { get; set; }
+        public string Email { get; set; }
+        public int IdRole { get; set; }
+        public bool IsBlocked { get; set; }
+
+        [ForeignKey("IdRole")]
+        public Role Role { get; set; }
+        public ICollection<Order> Orders { get; set; }
+
+        public string FullName => $"{FName} {LName}";
+    }
+}
+```
+
+### Models/Category.cs
+```csharp
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+
+namespace DemoStore.Models
+{
+    public class Category
+    {
+        [Key]
+        public int IdCategory { get; set; }
+        public string Name { get; set; }
+        public ICollection<Product> Products { get; set; }
+    }
+}
+```
+
+### Models/Product.cs
+```csharp
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace DemoStore.Models
+{
+    public class Product
+    {
+        [Key]
+        public int IdProduct { get; set; }
+        public string Name { get; set; }
+        public string Description { get; set; }
+        public decimal Price { get; set; }
+        public decimal StockQuantity { get; set; }
+        public string Unit { get; set; }
+        public int IdCategory { get; set; }
+
+        [ForeignKey("IdCategory")]
+        public Category Category { get; set; }
+        public ICollection<OrderItem> OrderItems { get; set; }
+    }
+}
+```
+
+### Models/OrderStatus.cs
+```csharp
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+
+namespace DemoStore.Models
+{
+    public class OrderStatus
+    {
+        [Key]
+        public int IdOrderStatus { get; set; }
+        public string Name { get; set; }
+        public ICollection<Order> Orders { get; set; }
+    }
+}
+```
+
+### Models/Order.cs
+```csharp
+using System;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace DemoStore.Models
+{
+    public class Order
+    {
+        [Key]
+        public int IdOrder { get; set; }
+        public DateTime OrderDate { get; set; }
+        public int IdClient { get; set; }
+        public int IdOrderStatus { get; set; }
+        public decimal TotalAmount { get; set; }
+        public string DeliveryAddress { get; set; }
+        public string Comment { get; set; }
+
+        [ForeignKey("IdClient")]
+        public User Client { get; set; }
+
+        [ForeignKey("IdOrderStatus")]
+        public OrderStatus OrderStatus { get; set; }
+        public ICollection<OrderItem> OrderItems { get; set; }
+    }
+}
+```
+
+### Models/OrderItem.cs
+```csharp
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace DemoStore.Models
+{
+    public class OrderItem
+    {
+        [Key]
+        public int IdOrderItem { get; set; }
+        public int IdOrder { get; set; }
+        public int IdProduct { get; set; }
+        public decimal Quantity { get; set; }
+        public decimal Price { get; set; }
+
+        [ForeignKey("IdOrder")]
+        public Order Order { get; set; }
+
+        [ForeignKey("IdProduct")]
+        public Product Product { get; set; }
+    }
+}
+```
+
+### Data/AppDbContext.cs
+```csharp
+using DemoStore.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace DemoStore.Data
+{
+    public class AppDbContext : DbContext
+    {
+        public DbSet<Role> Roles { get; set; }
+        public DbSet<User> Users { get; set; }
+        public DbSet<Category> Categories { get; set; }
+        public DbSet<Product> Products { get; set; }
+        public DbSet<OrderStatus> OrderStatuses { get; set; }
+        public DbSet<Order> Orders { get; set; }
+        public DbSet<OrderItem> OrderItems { get; set; }
+
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        {
+            // Измени строку подключения, если SQL Server не локальный или имя сервера другое
+            optionsBuilder.UseSqlServer(@"Server=.\SQLEXPRESS;Database=DemoStoreDB;Trusted_Connection=True;TrustServerCertificate=true;");
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<User>()
+                .HasOne(u => u.Role)
+                .WithMany(r => r.Users)
+                .HasForeignKey(u => u.IdRole);
+
+            modelBuilder.Entity<Product>()
+                .HasOne(p => p.Category)
+                .WithMany(c => c.Products)
+                .HasForeignKey(p => p.IdCategory);
+
+            modelBuilder.Entity<Order>()
+                .HasOne(o => o.Client)
+                .WithMany(u => u.Orders)
+                .HasForeignKey(o => o.IdClient);
+
+            modelBuilder.Entity<Order>()
+                .HasOne(o => o.OrderStatus)
+                .WithMany(os => os.Orders)
+                .HasForeignKey(o => o.IdOrderStatus);
+
+            modelBuilder.Entity<OrderItem>()
+                .HasOne(oi => oi.Order)
+                .WithMany(o => o.OrderItems)
+                .HasForeignKey(oi => oi.IdOrder);
+
+            modelBuilder.Entity<OrderItem>()
+                .HasOne(oi => oi.Product)
+                .WithMany(p => p.OrderItems)
+                .HasForeignKey(oi => oi.IdProduct);
+        }
+    }
+}
+```
+
+### Helpers/CartItem.cs
+```csharp
+namespace DemoStore.Helpers
+{
+    public class CartItem
+    {
+        public Models.Product Product { get; set; }
+        public decimal Quantity { get; set; }
+        public decimal Total => Quantity * Product.Price;
+    }
+}
+```
+
+### Helpers/CartManager.cs
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+using DemoStore.Models;
+
+namespace DemoStore.Helpers
+{
+    public static class CartManager
+    {
+        private static List<CartItem> _cart = new List<CartItem>();
+
+        public static IReadOnlyList<CartItem> GetCart() => _cart.AsReadOnly();
+
+        public static void AddToCart(Product product, decimal quantity = 1)
+        {
+            var existing = _cart.FirstOrDefault(c => c.Product.IdProduct == product.IdProduct);
+            if (existing != null)
+                existing.Quantity += quantity;
+            else
+                _cart.Add(new CartItem { Product = product, Quantity = quantity });
+        }
+
+        public static void UpdateQuantity(int productId, decimal newQuantity)
+        {
+            var item = _cart.FirstOrDefault(c => c.Product.IdProduct == productId);
+            if (item != null)
+            {
+                if (newQuantity <= 0)
+                    _cart.Remove(item);
+                else
+                    item.Quantity = newQuantity;
+            }
+        }
+
+        public static void RemoveItem(int productId) => _cart.RemoveAll(c => c.Product.IdProduct == productId);
+        public static void Clear() => _cart.Clear();
+        public static decimal GetTotal() => _cart.Sum(item => item.Quantity * item.Product.Price);
+    }
+}
+```
+
+### Helpers/UserSession.cs
+```csharp
+using DemoStore.Models;
+
+namespace DemoStore.Helpers
+{
+    public static class UserSession
+    {
+        public static User CurrentUser { get; set; }
+    }
+}
+```
+
+### Views/LoginWindow.xaml
+```xml
+<Window x:Class="DemoStore.LoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Авторизация" Height="320" Width="400" 
+        WindowStartupLocation="CenterScreen" ResizeMode="NoResize">
+    <Grid Margin="20">
+        <StackPanel>
+            <TextBlock Text="Вход в магазин" FontSize="20" FontWeight="Bold" 
+                       HorizontalAlignment="Center" Margin="0,0,0,20"/>
+            <TextBlock Text="Логин:" Margin="0,0,0,5"/>
+            <TextBox x:Name="txtLogin" Height="30" Margin="0,5"/>
+            <TextBlock Text="Пароль:" Margin="0,10,0,5"/>
+            <PasswordBox x:Name="txtPassword" Height="30" Margin="0,5"/>
+            <Button Content="Войти" Height="30" Margin="0,20,0,0" 
+                    Click="BtnLogin_Click" Background="DodgerBlue" Foreground="White"/>
+            <Button Content="Регистрация" Width="120" Height="30" Margin="0,15,0,0"
+                    Click="Register_Click" HorizontalAlignment="Center"/>
+        </StackPanel>
+    </Grid>
+</Window>
+```
+
+### LoginWindow.xaml.cs
+```csharp
+using System.Linq;
+using System.Windows;
+using DemoStore.Data;
+using DemoStore.Helpers;
+
+namespace DemoStore
+{
+    public partial class LoginWindow : Window
+    {
+        public LoginWindow()
+        {
+            InitializeComponent();
+        }
+
+        private void BtnLogin_Click(object sender, RoutedEventArgs e)
+        {
+            string login = txtLogin.Text.Trim();
+            string password = txtPassword.Password;
+
+            if (string.IsNullOrEmpty(login) || string.IsNullOrEmpty(password))
+            {
+                MessageBox.Show("Заполните логин и пароль");
+                return;
+            }
+
+            using (var db = new AppDbContext())
+            {
+                var user = db.Users.FirstOrDefault(u => u.Login == login && u.Password == password);
+                if (user == null)
+                {
+                    MessageBox.Show("Неверный логин или пароль");
+                    return;
+                }
+                if (user.IsBlocked)
+                {
+                    MessageBox.Show("Пользователь заблокирован");
+                    return;
+                }
+
+                UserSession.CurrentUser = user;
+                new MainWindow().Show();
+                Close();
+            }
+        }
+
+        private void Register_Click(object sender, RoutedEventArgs e)
+        {
+            new RegisterWindow().ShowDialog();
+        }
+    }
+}
+```
+
+### Views/RegisterWindow.xaml
+```xml
+<Window x:Class="DemoStore.RegisterWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Регистрация" Height="450" Width="400" 
+        WindowStartupLocation="CenterScreen" ResizeMode="NoResize">
+    <Grid Margin="20">
+        <StackPanel>
+            <TextBlock Text="Регистрация" FontSize="20" FontWeight="Bold" 
+                       HorizontalAlignment="Center" Margin="0,0,0,15"/>
+            <TextBlock Text="Логин:"/>
+            <TextBox x:Name="txtLogin" Height="30" Margin="0,5"/>
+            <TextBlock Text="Пароль:" Margin="0,10,0,0"/>
+            <PasswordBox x:Name="txtPassword" Height="30" Margin="0,5"/>
+            <TextBlock Text="Имя:" Margin="0,10,0,0"/>
+            <TextBox x:Name="txtFName" Height="30" Margin="0,5"/>
+            <TextBlock Text="Фамилия:" Margin="0,10,0,0"/>
+            <TextBox x:Name="txtLName" Height="30" Margin="0,5"/>
+            <TextBlock Text="Телефон:" Margin="0,10,0,0"/>
+            <TextBox x:Name="txtPhone" Height="30" Margin="0,5"/>
+            <TextBlock Text="Email:" Margin="0,10,0,0"/>
+            <TextBox x:Name="txtEmail" Height="30" Margin="0,5"/>
+            <Button Content="Зарегистрироваться" Height="35" Margin="0,20,0,0" 
+                    Click="BtnRegister_Click" Background="ForestGreen" Foreground="White"/>
+        </StackPanel>
+    </Grid>
+</Window>
+```
+
+### RegisterWindow.xaml.cs
+```csharp
+using System.Linq;
+using System.Windows;
+using DemoStore.Data;
+using DemoStore.Models;
+
+namespace DemoStore
+{
+    public partial class RegisterWindow : Window
+    {
+        public RegisterWindow()
+        {
+            InitializeComponent();
+        }
+
+        private void BtnRegister_Click(object sender, RoutedEventArgs e)
+        {
+            string login = txtLogin.Text.Trim();
+            string pass = txtPassword.Password;
+            string fname = txtFName.Text.Trim();
+            string lname = txtLName.Text.Trim();
+            string phone = txtPhone.Text.Trim();
+            string email = txtEmail.Text.Trim();
+
+            if (string.IsNullOrEmpty(login) || string.IsNullOrEmpty(pass) ||
+                string.IsNullOrEmpty(fname) || string.IsNullOrEmpty(lname))
+            {
+                MessageBox.Show("Заполните обязательные поля: логин, пароль, имя, фамилия");
+                return;
+            }
+
+            using (var db = new AppDbContext())
+            {
+                if (db.Users.Any(u => u.Login == login))
+                {
+                    MessageBox.Show("Логин уже занят");
+                    return;
+                }
+
+                var user = new User
+                {
+                    Login = login,
+                    Password = pass,
+                    FName = fname,
+                    LName = lname,
+                    PhoneNumber = phone,
+                    Email = email,
+                    IdRole = 2, // Клиент
+                    IsBlocked = false
+                };
+                db.Users.Add(user);
+                db.SaveChanges();
+                MessageBox.Show("Регистрация прошла успешно. Теперь войдите.");
+                Close();
+            }
+        }
+    }
+}
+```
+
+### Views/MainWindow.xaml
+```xml
+<Window x:Class="DemoStore.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Магазин" Height="500" Width="800"
+        WindowStartupLocation="CenterScreen">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Menu Grid.Row="0" Background="#F0F0F0">
+            <MenuItem Header="Каталог" Click="Catalog_Click"/>
+            <MenuItem Header="Корзина" Click="Cart_Click"/>
+            <MenuItem Header="Мои заказы" Click="Orders_Click"/>
+            <MenuItem Header="Выход" Click="Logout_Click"/>
+        </Menu>
+        <ContentControl x:Name="ContentArea" Grid.Row="1" Margin="10"/>
+    </Grid>
+</Window>
+```
+
+### MainWindow.xaml.cs
+```csharp
+using System.Windows;
+using System.Windows.Controls;
+using DemoStore.Views;
+
+namespace DemoStore
+{
+    public partial class MainWindow : Window
+    {
+        public MainWindow()
+        {
+            InitializeComponent();
+            LoadControl(new CatalogControl());
+        }
+
+        private void LoadControl(UserControl control) => ContentArea.Content = control;
+        private void Catalog_Click(object sender, RoutedEventArgs e) => LoadControl(new CatalogControl());
+        private void Cart_Click(object sender, RoutedEventArgs e) => LoadControl(new CartControl());
+        private void Orders_Click(object sender, RoutedEventArgs e) => LoadControl(new OrdersControl());
+
+        private void Logout_Click(object sender, RoutedEventArgs e)
+        {
+            Helpers.UserSession.CurrentUser = null;
+            new LoginWindow().Show();
+            Close();
+        }
+    }
+}
+```
+
+### Views/CatalogControl.xaml
+```xml
+<UserControl x:Class="DemoStore.Views.CatalogControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+            <TextBlock Text="Категория:" VerticalAlignment="Center" Margin="0,0,5,0"/>
+            <ComboBox x:Name="cmbCategory" Width="200" Margin="5,0" 
+                      SelectionChanged="CmbCategory_SelectionChanged"/>
+            <Button Content="Сбросить" Click="ResetFilter_Click" Margin="5,0"/>
+        </StackPanel>
+        <ListBox x:Name="lstProducts" Grid.Row="1" DisplayMemberPath="Name"
+                 SelectionMode="Single" MouseDoubleClick="LstProducts_MouseDoubleClick"/>
+    </Grid>
+</UserControl>
+```
+
+### Views/CatalogControl.xaml.cs
+```csharp
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using DemoStore.Data;
+using DemoStore.Helpers;
+using DemoStore.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace DemoStore.Views
+{
+    public partial class CatalogControl : UserControl
+    {
+        public CatalogControl()
+        {
+            InitializeComponent();
+            LoadCategories();
+            LoadProducts();
+        }
+
+        private void LoadCategories()
+        {
+            using (var db = new AppDbContext())
+            {
+                var cats = db.Categories.ToList();
+                cats.Insert(0, new Category { IdCategory = 0, Name = "Все категории" });
+                cmbCategory.ItemsSource = cats;
+                cmbCategory.DisplayMemberPath = "Name";
+                cmbCategory.SelectedValuePath = "IdCategory";
+                cmbCategory.SelectedIndex = 0;
+            }
+        }
+
+        private void LoadProducts()
+        {
+            using (var db = new AppDbContext())
+            {
+                var query = db.Products.Include(p => p.Category).AsQueryable();
+                if (cmbCategory.SelectedValue is int catId && catId > 0)
+                    query = query.Where(p => p.IdCategory == catId);
+
+                lstProducts.ItemsSource = query.ToList();
+            }
+        }
+
+        private void CmbCategory_SelectionChanged(object sender, SelectionChangedEventArgs e) => LoadProducts();
+
+        private void ResetFilter_Click(object sender, RoutedEventArgs e)
+        {
+            cmbCategory.SelectedIndex = 0;
+            LoadProducts();
+        }
+
+        private void LstProducts_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (lstProducts.SelectedItem is Product product)
+            {
+                var dialog = new ProductDetailWindow(product);
+                dialog.ShowDialog();
+                if (dialog.Result)
+                {
+                    CartManager.AddToCart(product, dialog.Quantity);
+                    MessageBox.Show($"{product.Name} добавлен в корзину");
+                }
+            }
+        }
+    }
+}
+```
+
+### Views/ProductDetailWindow.xaml
+```xml
+<Window x:Class="DemoStore.Views.ProductDetailWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Товар" SizeToContent="WidthAndHeight" 
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+    <StackPanel Margin="20" Width="250">
+        <TextBlock Text="Количество:" Margin="0,0,0,5"/>
+        <TextBox x:Name="txtQty" Text="1" Height="30"/>
+        <Button Content="Добавить в корзину" Margin="0,10,0,0" 
+                Height="30" Click="BtnAdd_Click" Background="DodgerBlue" Foreground="White"/>
+    </StackPanel>
+</Window>
+```
+
+### Views/ProductDetailWindow.xaml.cs
+```csharp
+using System.Windows;
+using DemoStore.Models;
+
+namespace DemoStore.Views
+{
+    public partial class ProductDetailWindow : Window
+    {
+        public bool Result { get; private set; }
+        public decimal Quantity { get; private set; } = 1;
+
+        public ProductDetailWindow(Product product)
+        {
+            InitializeComponent();
+            Title = product.Name;
+        }
+
+        private void BtnAdd_Click(object sender, RoutedEventArgs e)
+        {
+            if (!decimal.TryParse(txtQty.Text, out decimal qty) || qty <= 0)
+            {
+                MessageBox.Show("Введите положительное число");
+                return;
+            }
+            Quantity = qty;
+            Result = true;
+            Close();
+        }
+    }
+}
+```
+
+### Views/CartControl.xaml
+```xml
+<UserControl x:Class="DemoStore.Views.CartControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <ListBox x:Name="lstCart" DisplayMemberPath="Product.Name"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <TextBlock Text="Итого: " FontWeight="Bold" VerticalAlignment="Center"/>
+            <TextBlock x:Name="txtTotal" VerticalAlignment="Center" Margin="5,0"/>
+            <Button Content="Удалить выбранный" Click="Remove_Click" Margin="20,0,0,0" Width="120"/>
+            <Button Content="Очистить корзину" Click="Clear_Click" Margin="5,0,0,0" Width="100"/>
+            <Button Content="Оформить заказ" Click="Checkout_Click" Margin="5,0,0,0" Width="100" 
+                    Background="ForestGreen" Foreground="White"/>
+        </StackPanel>
+    </Grid>
+</UserControl>
+```
+
+### Views/CartControl.xaml.cs
+```csharp
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using DemoStore.Helpers;
+
+namespace DemoStore.Views
+{
+    public partial class CartControl : UserControl
+    {
+        public CartControl()
+        {
+            InitializeComponent();
+            RefreshCart();
+        }
+
+        private void RefreshCart()
+        {
+            lstCart.ItemsSource = CartManager.GetCart().ToList();
+            txtTotal.Text = CartManager.GetTotal().ToString("C");
+        }
+
+        private void Remove_Click(object sender, RoutedEventArgs e)
+        {
+            if (lstCart.SelectedItem is CartItem item)
+            {
+                CartManager.RemoveItem(item.Product.IdProduct);
+                RefreshCart();
+            }
+        }
+
+        private void Clear_Click(object sender, RoutedEventArgs e)
+        {
+            CartManager.Clear();
+            RefreshCart();
+        }
+
+        private void Checkout_Click(object sender, RoutedEventArgs e)
+        {
+            if (!CartManager.GetCart().Any())
+            {
+                MessageBox.Show("Корзина пуста");
+                return;
+            }
+            var checkoutWin = new CheckoutWindow();
+            if (checkoutWin.ShowDialog() == true)
+            {
+                CartManager.Clear();
+                RefreshCart();
+                MessageBox.Show("Заказ оформлен");
+            }
+        }
+    }
+}
+```
+
+### Views/CheckoutWindow.xaml
+```xml
+<Window x:Class="DemoStore.Views.CheckoutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Оформление заказа" SizeToContent="WidthAndHeight" 
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+    <StackPanel Margin="20" Width="350">
+        <TextBlock Text="Адрес доставки:" Margin="0,0,0,5"/>
+        <TextBox x:Name="txtAddress" Height="30" Margin="0,0,0,10"/>
+        <TextBlock Text="Комментарий:" Margin="0,0,0,5"/>
+        <TextBox x:Name="txtComment" Height="60" Margin="0,0,0,10"/>
+        <Button Content="Подтвердить заказ" Height="35" Click="BtnConfirm_Click"
+                Background="ForestGreen" Foreground="White"/>
+    </StackPanel>
+</Window>
+```
+
+### Views/CheckoutWindow.xaml.cs
+```csharp
+using System;
+using System.Linq;
+using System.Windows;
+using DemoStore.Data;
+using DemoStore.Helpers;
+using DemoStore.Models;
+
+namespace DemoStore.Views
+{
+    public partial class CheckoutWindow : Window
+    {
+        public CheckoutWindow()
+        {
+            InitializeComponent();
+        }
+
+        private void BtnConfirm_Click(object sender, RoutedEventArgs e)
+        {
+            string address = txtAddress.Text.Trim();
+            if (string.IsNullOrEmpty(address))
+            {
+                MessageBox.Show("Введите адрес доставки");
+                return;
+            }
+
+            using (var db = new AppDbContext())
+            {
+                var cart = CartManager.GetCart();
+                foreach (var item in cart)
+                {
+                    var product = db.Products.Find(item.Product.IdProduct);
+                    if (product.StockQuantity < item.Quantity)
+                    {
+                        MessageBox.Show($"Недостаточно товара: {product.Name}");
+                        return;
+                    }
+                }
+
+                var order = new Order
+                {
+                    OrderDate = DateTime.Now,
+                    IdClient = UserSession.CurrentUser.IdUser,
+                    IdOrderStatus = 1,
+                    TotalAmount = CartManager.GetTotal(),
+                    DeliveryAddress = address,
+                    Comment = txtComment.Text.Trim()
+                };
+                db.Orders.Add(order);
+                db.SaveChanges();
+
+                foreach (var item in cart)
+                {
+                    var product = db.Products.Find(item.Product.IdProduct);
+                    product.StockQuantity -= item.Quantity;
+                    var orderItem = new OrderItem
+                    {
+                        IdOrder = order.IdOrder,
+                        IdProduct = item.Product.IdProduct,
+                        Quantity = item.Quantity,
+                        Price = item.Product.Price
+                    };
+                    db.OrderItems.Add(orderItem);
+                }
+                db.SaveChanges();
+                DialogResult = true;
+            }
+        }
+    }
+}
+```
+
+### Views/OrdersControl.xaml
+```xml
+<UserControl x:Class="DemoStore.Views.OrdersControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <ListBox x:Name="lstOrders" DisplayMemberPath="Display" SelectionChanged="LstOrders_SelectionChanged"/>
+        <DataGrid x:Name="dgItems" Grid.Column="1" AutoGenerateColumns="False" HeadersVisibility="Column">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Товар" Binding="{Binding Product.Name}"/>
+                <DataGridTextColumn Header="Кол-во" Binding="{Binding Quantity}"/>
+                <DataGridTextColumn Header="Цена" Binding="{Binding Price, StringFormat=C}"/>
+                <DataGridTextColumn Header="Сумма" Binding="{Binding Total, StringFormat=C}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>
+```
+
+### Views/OrdersControl.xaml.cs
+```csharp
+using System.Linq;
+using System.Windows.Controls;
+using DemoStore.Data;
+using DemoStore.Helpers;
+using Microsoft.EntityFrameworkCore;
+
+namespace DemoStore.Views
+{
+    public partial class OrdersControl : UserControl
+    {
+        public OrdersControl()
+        {
+            InitializeComponent();
+            LoadOrders();
+        }
+
+        private void LoadOrders()
+        {
+            using (var db = new AppDbContext())
+            {
+                var orders = db.Orders
+                    .Where(o => o.IdClient == UserSession.CurrentUser.IdUser)
+                    .Include(o => o.OrderStatus)
+                    .OrderByDescending(o => o.OrderDate)
+                    .ToList();
+                lstOrders.ItemsSource = orders.Select(o => new
+                {
+                    o.IdOrder,
+                    Display = $"№{o.IdOrder} от {o.OrderDate:dd.MM.yyyy} ({o.OrderStatus.Name})"
+                }).ToList();
+            }
+        }
+
+        private void LstOrders_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (lstOrders.SelectedItem == null) return;
+            dynamic selected = lstOrders.SelectedItem;
+            int orderId = selected.IdOrder;
+            using (var db = new AppDbContext())
+            {
+                var items = db.OrderItems
+                    .Where(oi => oi.IdOrder == orderId)
+                    .Include(oi => oi.Product)
+                    .ToList();
+                dgItems.ItemsSource = items;
+            }
+        }
+    }
+}
+```
+
+### App.xaml
+```xml
+<Application x:Class="DemoStore.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="LoginWindow.xaml">
+    <Application.Resources>
+
+    </Application.Resources>
+</Application>
+```
+
+### App.xaml.cs
+```csharp
+using System.Windows;
+
+namespace DemoStore
+{
+    public partial class App : Application
+    {
+    }
+}
+```
+
+## 5. Порядок действий
+1. Создай проект WPF (.NET 6) с именем `DemoStore`.
+2. Установи NuGet пакеты: `Microsoft.EntityFrameworkCore.SqlServer`, `Microsoft.EntityFrameworkCore.Tools`, `Microsoft.EntityFrameworkCore.Design`.
+3. Выполни скрипт SQL в SSMS, чтобы создать базу.
+4. Добавь в проект папки `Models`, `Data`, `Helpers`, `Views`.
+5. Скопируй каждый файл с точным именем и в нужную папку.
+6. Убедись, что `LoginWindow.xaml` лежит в **корне проекта** (рядом с `App.xaml`). Остальные окна (`RegisterWindow.xaml`, `MainWindow.xaml`) тоже в корне. Все контролы – в папке `Views`.
+7. В обозревателе решений для всех файлов `.xaml` проверь, что `Build Action = Page`.
+8. Собери и запусти.
+
